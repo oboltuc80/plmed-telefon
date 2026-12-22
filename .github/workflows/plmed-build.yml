@@ -1,0 +1,171 @@
+name: PL-Med Telefon - build
+
+# Tryby (wzor: PL-Med Bramka SMS, plmed-build.yml):
+#  - push galezi t*-** (np. t1-prototyp)  -> build kontrolny: testy, APK (release podpisany, jesli secrety sa; bez nich debug)
+#  - workflow_dispatch                    -> to samo; dziala dopiero, gdy ten plik jest na galezi glownej
+#  - push taga v<wersja>-plmed.<n>         -> podpisany APK release + GitHub Release (dopiero od wydania, nie w T1)
+
+on:
+  push:
+    branches:
+      - "t*-**"
+    tags:
+      - "v*-plmed*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP_FILE_NAME: PL-Med-Telefon
+
+jobs:
+  build:
+    name: Build ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Gradle (cache)
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Wersja aplikacji
+        id: ver
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            VERSION_NAME="${GITHUB_REF_NAME#v}"
+          else
+            VERSION_NAME="0.0.0-dev.${GITHUB_RUN_NUMBER}"
+          fi
+          # versionCode = MINUTY od 2022-06-15 00:00 UTC - ta sama metoda co PL-Med Bramka SMS (W7): rosnie
+          # monotonicznie, jest unikalny i miesci sie w limicie Androida 2 100 000 000.
+          VERSION_CODE=$(( ($(date -u +%s) - $(date -u -d "2022-06-15T00:00:00Z" +%s)) / 60 ))
+          if (( VERSION_CODE <= 1592 || VERSION_CODE > 2100000000 )); then
+            echo "::error::versionCode ${VERSION_CODE} poza zakresem (1593..2100000000) - sprawdz zegar runnera"
+            exit 1
+          fi
+          # app/build.gradle.kts (Kotlin DSL): dokladnie po jednej linii 'versionName = ...' i 'versionCode = ...'
+          [[ $(grep -cE '^\s*versionName = ' app/build.gradle.kts) == 1 ]] || { echo "::error::versionName w app/build.gradle.kts - oczekiwana jedna linia"; exit 1; }
+          [[ $(grep -cE '^\s*versionCode = ' app/build.gradle.kts) == 1 ]] || { echo "::error::versionCode w app/build.gradle.kts - oczekiwana jedna linia"; exit 1; }
+          sed -i -E "s/^(\s*)versionName = .*/\1versionName = \"${VERSION_NAME}\"/" app/build.gradle.kts
+          sed -i -E "s/^(\s*)versionCode = .*/\1versionCode = ${VERSION_CODE}/" app/build.gradle.kts
+          grep -nE '^\s*version(Name|Code) = ' app/build.gradle.kts
+          echo "name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "versionName=${VERSION_NAME} versionCode=${VERSION_CODE}"
+
+      - name: Czy sa secrety podpisu
+        id: sign
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [[ -n "${KS}" ]]; then echo "enabled=true" >> "$GITHUB_OUTPUT"; else echo "enabled=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Blokada - tag bez secretow
+        if: github.ref_type == 'tag' && steps.sign.outputs.enabled != 'true'
+        run: |
+          echo "::error::Tag release wymaga secretow KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD"
+          exit 1
+
+      - name: Testy jednostkowe
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon testReleaseUnitTest 2>&1 | tee build.log || {
+            # bledy jako adnotacje GitHub (widoczne przez API, bez pobierania logow)
+            grep -E '^e: |error:|FAILED|What went wrong|Caused by|Exception' build.log | head -40 | sed 's/^/::error::/'
+            exit 1
+          }
+          mkdir -p out
+          # wynik testow (liczby) do artefaktu i do adnotacji
+          python3 - <<'PY' | tee out/TESTS.txt
+          import glob, xml.etree.ElementTree as ET
+          t = f = e = s = 0
+          for p in sorted(glob.glob('app/build/test-results/testReleaseUnitTest/*.xml')):
+              r = ET.parse(p).getroot()
+              t += int(r.get('tests')); f += int(r.get('failures')); e += int(r.get('errors')); s += int(r.get('skipped'))
+              print(f"{r.get('name')}: {r.get('tests')} testow, bledy {int(r.get('failures')) + int(r.get('errors'))}")
+          print(f"RAZEM: {t} testow, {f} niepowodzen, {e} bledow, {s} pominietych")
+          PY
+          echo "::notice::$(tail -1 out/TESTS.txt)"
+
+      - name: Keystore
+        if: steps.sign.outputs.enabled == 'true'
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+        run: echo "${KS}" | base64 -d > app/keystore.jks
+
+      - name: Build release (podpisany)
+        if: steps.sign.outputs.enabled == 'true'
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon assembleRelease 2>&1 | tee build.log || {
+            grep -E '^e: |error:|FAILED|What went wrong|Caused by' build.log | head -40 | sed 's/^/::error::/'
+            exit 1
+          }
+          cp app/build/outputs/apk/release/app-release.apk \
+             "out/${APP_FILE_NAME}-${{ steps.ver.outputs.name }}.apk"
+
+      - name: Build debug (kontrolny, bez podpisu release)
+        if: steps.sign.outputs.enabled != 'true'
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon assembleDebug 2>&1 | tee build.log || {
+            grep -E '^e: |error:|FAILED|What went wrong|Caused by' build.log | head -40 | sed 's/^/::error::/'
+            exit 1
+          }
+          cp app/build/outputs/apk/debug/app-debug.apk \
+             "out/${APP_FILE_NAME}-${{ steps.ver.outputs.name }}-debug.apk"
+
+      - name: Uprawnienia i podpis APK
+        run: |
+          BT=$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -1)
+          APK=$(ls out/*.apk)
+          "${BT}/aapt" dump permissions "${APK}" | tee out/PERMISSIONS.txt
+          "${BT}/apksigner" verify --print-certs "${APK}" | grep -E 'Signer #1 certificate (DN|SHA-256)' | tee out/SIGNER.txt || true
+
+      - name: Suma kontrolna
+        run: |
+          cd out && sha256sum *.apk | tee SHA256SUMS.txt && echo "::notice::$(cat SHA256SUMS.txt)"
+
+      - name: Artefakt
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APP_FILE_NAME }}-${{ steps.ver.outputs.name }}
+          path: out/*
+          retention-days: 30
+
+      - name: Usun keystore z runnera
+        if: always()
+        run: rm -f app/keystore.jks
+
+      - name: GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: PL-Med Telefon ${{ steps.ver.outputs.name }}
+          files: |
+            out/*.apk
+            out/SHA256SUMS.txt
+          body: |
+            ## PL-Med Telefon ${{ steps.ver.outputs.name }}
+
+            Aplikacja na telefon z Androidem dla systemu PL-Med w sieci lokalnej kliniki:
+            dzwonienie z PL-Med, numer dzwoniacego i rejestr polaczen.
+
+            `versionCode` = ${{ steps.ver.outputs.code }}. Fork projektu
+            [call-gate-app/android-app](https://github.com/call-gate-app/android-app) (Apache 2.0).
