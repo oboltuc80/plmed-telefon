@@ -83,7 +83,7 @@ jobs:
           set -o pipefail
           ./gradlew --no-daemon testReleaseUnitTest 2>&1 | tee build.log || {
             # bledy jako adnotacje GitHub (widoczne przez API, bez pobierania logow)
-            grep -E '^e: |error:|FAILED|What went wrong|Caused by|Exception' build.log | head -40 | sed 's/^/::error::/'
+            grep -E '^e: |error:|Error|FAILED|What went wrong|Caused by|Exception|expected' build.log | head -60 | sed 's/^/::error::/'
             exit 1
           }
           mkdir -p out
@@ -136,7 +136,8 @@ jobs:
           BT=$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -1)
           APK=$(ls out/*.apk)
           "${BT}/aapt" dump permissions "${APK}" | tee out/PERMISSIONS.txt
-          "${BT}/apksigner" verify --print-certs "${APK}" | grep -E 'Signer #1 certificate (DN|SHA-256)' | tee out/SIGNER.txt || true
+          # podpis: schemat v1-v4 i certyfikat (DN, SHA-256) - bez ostrzezen o plikach META-INF
+          "${BT}/apksigner" verify --verbose --print-certs "${APK}" 2>&1 | grep -vE '^WARNING' | tee out/SIGNER.txt
 
       - name: Suma kontrolna
         run: |
