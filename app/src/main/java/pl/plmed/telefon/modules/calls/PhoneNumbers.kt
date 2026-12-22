@@ -13,7 +13,7 @@ object PhoneNumbers {
     }
 
     /**
-     * Czy dwa zapisy numeru to ten sam numer (np. "+48531916916" i "531916916"): porownanie ostatnich 9 cyfr,
+     * Czy dwa zapisy numeru to ten sam numer (np. "+48600100200" i "600100200"): porownanie ostatnich 9 cyfr,
      * a przy krotszych numerach - wszystkich cyfr.
      */
     fun sameNumber(a: String?, b: String?): Boolean {

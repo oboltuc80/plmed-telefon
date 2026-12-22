@@ -307,11 +307,11 @@ class TelefonApiTest {
 
     @Test
     fun placeCallStarted() {
-        val r = request("POST", "/api/v1/calls", "{\"number\":\"531 916-916\",\"requestId\":\"r-1\"}")
+        val r = request("POST", "/api/v1/calls", "{\"number\":\"600 100-200\",\"requestId\":\"r-1\"}")
         assertEquals(200, r.code)
         assertTrue(r.json["started"].asBoolean)
         assertEquals(123L, r.json["callId"].asLong)
-        assertEquals("531916916" to "r-1", backend.placed)
+        assertEquals("600100200" to "r-1", backend.placed)
     }
 
     @Test

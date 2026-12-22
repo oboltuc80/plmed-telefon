@@ -10,10 +10,10 @@ import org.junit.Test
 class PhoneNumbersTest {
     @Test
     fun allowed() {
-        assertEquals("+48531916916", PhoneNumbers.normalizeForDialing("+48531916916"))
-        assertEquals("531916916", PhoneNumbers.normalizeForDialing("531 916 916"))
+        assertEquals("+48600100200", PhoneNumbers.normalizeForDialing("+48600100200"))
+        assertEquals("600100200", PhoneNumbers.normalizeForDialing("600 100 200"))
         assertEquals("112", PhoneNumbers.normalizeForDialing("112"))
-        assertEquals("+48531916916", PhoneNumbers.normalizeForDialing("+48 531-916-916"))
+        assertEquals("+48600100200", PhoneNumbers.normalizeForDialing("+48 600-100-200"))
         assertEquals("123456789012345", PhoneNumbers.normalizeForDialing("123456789012345"))
     }
 
@@ -31,12 +31,12 @@ class PhoneNumbersTest {
 
     @Test
     fun sameNumber() {
-        assertTrue(PhoneNumbers.sameNumber("+48531916916", "531916916"))
-        assertTrue(PhoneNumbers.sameNumber("0048 531 916 916", "+48531916916"))
+        assertTrue(PhoneNumbers.sameNumber("+48600100200", "600100200"))
+        assertTrue(PhoneNumbers.sameNumber("0048 600 100 200", "+48600100200"))
         assertTrue(PhoneNumbers.sameNumber("112", "112"))
         assertFalse(PhoneNumbers.sameNumber("112", "0112"))
-        assertFalse(PhoneNumbers.sameNumber("531916916", "531916917"))
-        assertFalse(PhoneNumbers.sameNumber(null, "531916916"))
+        assertFalse(PhoneNumbers.sameNumber("600100200", "600100201"))
+        assertFalse(PhoneNumbers.sameNumber(null, "600100200"))
         assertFalse(PhoneNumbers.sameNumber("", ""))
     }
 }
