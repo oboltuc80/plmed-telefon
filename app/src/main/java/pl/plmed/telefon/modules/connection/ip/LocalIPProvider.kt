@@ -6,8 +6,8 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 
 
-class LocalIPProvider(private val context: Context) : IPProvider {
-    override suspend fun getIP(): String? {
+class LocalIPProvider(private val context: Context) {
+    fun getIP(): String? {
         try {
             val wifiManager =
                 context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager

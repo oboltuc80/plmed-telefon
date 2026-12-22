@@ -3,205 +3,205 @@ package pl.plmed.telefon.modules.calls
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
-import android.os.Handler
-import android.os.Looper
+import android.os.Bundle
 import android.telecom.TelecomManager
+import android.telephony.SubscriptionManager
 import android.telephony.TelephonyManager
-import android.util.Log
-import androidx.annotation.RequiresApi
-import androidx.core.app.ActivityCompat
-import pl.plmed.telefon.modules.calls.domain.CallDetails
-import pl.plmed.telefon.modules.calls.domain.CallState
-import pl.plmed.telefon.modules.calls.events.CallEvent
-import pl.plmed.telefon.modules.calls.webhooks.CallEventPayload
-import pl.plmed.telefon.modules.webhooks.WebHooksService
-import pl.plmed.telefon.modules.webhooks.domain.WebHookEvent
-import kotlinx.coroutines.suspendCancellableCoroutine
-import java.lang.reflect.Method
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import pl.plmed.telefon.modules.server.PlaceCallResult
+import java.util.concurrent.ConcurrentHashMap
 
-
+/**
+ * PL-Med T1: rozmowy telefonu - dzwonienie z PL-Med (placeCall), automat stanow ([CallTracker]) zasilany przez
+ * [CallsReceiver], koniec rozmowy z rejestru polaczen, zdarzenia w [events]. Numery tylko w pamieci: bez logow,
+ * bez zapisu na dysk (na dysku tylko ostatnie id - liczba).
+ */
 class CallsService(
     private val context: Context,
-    private val webHooksService: WebHooksService,
 ) {
-    private val telephonyManager: TelephonyManager =
-        context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
-    private val telecomManager: TelecomManager =
-        context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+    private val telephonyManager = context.getSystemService(Context.TELEPHONY_SERVICE) as TelephonyManager
+    private val telecomManager = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+    private val callLog = CallLogReader(context)
 
-    fun startCall(phoneNumber: String) {
-        val intent = Intent(Intent.ACTION_CALL).apply {
-            data = phoneNumber.toUri()
+    private val ids = IdGenerator(PrefsIdStore(context.getSharedPreferences("plmed_ids", Context.MODE_PRIVATE)))
+    val events = EventStore(ids)
+
+    private val lock = Any()
+    private val tracker = CallTracker(ids, systemCallState())
+    private var lastRequestAt = Long.MIN_VALUE / 2
+    private val requests = ConcurrentHashMap<Long, CompletableDeferred<Long>>()
+
+    /** Wpisy rejestru juz przypisane do `ended` (ostatnie [USED_LOG_IDS]). */
+    private val usedLogIds = LinkedHashSet<Long>()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    fun hasPhonePermission(): Boolean =
+        granted(Manifest.permission.CALL_PHONE) && granted(Manifest.permission.READ_PHONE_STATE)
+
+    fun hasCallLogPermission(): Boolean = granted(Manifest.permission.READ_CALL_LOG)
+
+    fun trackerState(): PhoneState = synchronized(lock) { tracker.state }
+
+    /** Rozgloszenie PHONE_STATE (watek glowny). Zwraca zadanie konczace rozmowe (odczyt rejestru do 3 s) albo null. */
+    fun onPhoneState(state: PhoneState, number: String?, hasNumberKey: Boolean, time: Long): Job? {
+        val actions = synchronized(lock) {
+            tracker.onBroadcast(state, number, hasNumberKey, hasCallLogPermission(), time)
         }
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
+        val finishes = ArrayList<Job>()
+        for (a in actions) {
+            when (a) {
+                is TrackerAction.Emit -> events.add { id ->
+                    CallEvent(id = id, call = a.call, type = a.type, time = a.time, requestId = a.requestId)
+                }
+
+                is TrackerAction.RequestStarted -> requests.remove(a.token)?.complete(a.callId)
+                is TrackerAction.Finish -> finishes += scope.launch { finish(a) }
+            }
+        }
+        if (finishes.isEmpty()) return null
+        return scope.launch { finishes.forEach { it.join() } }
+    }
+
+    /** Kontrakt par. 3: `ended` po odczycie rejestru polaczen - najwyzej 3 s, co 300 ms; brak wpisu -> z automatu. */
+    private suspend fun finish(f: TrackerAction.Finish) {
+        var row: CallLogRow? = null
+        if (hasCallLogPermission()) {
+            val deadline = System.currentTimeMillis() + CALLLOG_WAIT_MS
+            while (true) {
+                row = try {
+                    val rows = callLog.newestSince(f.startedAt - CallLogModel.MATCH_WINDOW_MS, CALLLOG_ROWS)
+                    synchronized(usedLogIds) {
+                        CallLogModel.match(rows, f.call, f.startedAt, usedLogIds)?.also { remember(it.logId) }
+                    }
+                } catch (e: SecurityException) {
+                    null
+                }
+                if (row != null || System.currentTimeMillis() >= deadline) break
+                delay(CALLLOG_STEP_MS)
+            }
+        }
+        val found = row
+        events.add { id ->
+            if (found != null) {
+                CallEvent(
+                    id = id, call = f.call, type = EventType.ENDED, time = f.endedAt,
+                    connected = CallLogModel.connected(found), durationSec = found.durationSec,
+                    source = EndSource.CALLLOG,
+                )
+            } else {
+                CallEvent(
+                    id = id, call = f.call, type = EventType.ENDED, time = f.endedAt,
+                    connected = f.stateConnected, durationSec = f.stateDurationSec, source = EndSource.STATE,
+                )
+            }
+        }
+    }
+
+    private fun remember(logId: Long) {
+        usedLogIds += logId
+        while (usedLogIds.size > USED_LOG_IDS) usedLogIds.remove(usedLogIds.first())
     }
 
     /**
-     * Sends a single-shot USSD code and returns the network's reply text.
-     * Codes that open an interactive menu are reported by Android as a failure.
+     * Kontrakt par. 4: TelecomManager.placeCall (dziala z tla przy zablokowanym ekranie - nie uruchamia ekranu
+     * aplikacji, w odroznieniu od startActivity(ACTION_CALL)). Czeka do 5 s na OFFHOOK.
      */
-    suspend fun sendUssd(code: String): String {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            throw UnsupportedOperationException("USSD replies require Android 8.0 or above")
+    @SuppressLint("MissingPermission")
+    suspend fun placeCall(number: String, requestId: String?): PlaceCallResult {
+        if (!hasPhonePermission()) return PlaceCallResult.NoPermission
+        val started = CompletableDeferred<Long>()
+        val token: Long
+        synchronized(lock) {
+            val now = System.currentTimeMillis()
+            if (now - lastRequestAt < CallTracker.PENDING_MS) return PlaceCallResult.Busy
+            if (tracker.state != PhoneState.IDLE) return PlaceCallResult.Busy
+            val system = systemCallState()
+            if (system != null && system != PhoneState.IDLE) return PlaceCallResult.Busy
+            lastRequestAt = now
+            token = tracker.expectOutgoing(requestId, number, now)
+            requests[token] = started
         }
-        require(isUssdCode(code)) { "Invalid USSD code format" }
-        if (!hasCallPermissions()) {
-            throw RuntimeException("Permission not granted")
+        try {
+            telecomManager.placeCall(Uri.fromParts("tel", number, null), Bundle())
+        } catch (e: SecurityException) {
+            cancel(token)
+            return PlaceCallResult.NoPermission
         }
-
-        return requestUssd(code)
+        val callId = withTimeoutOrNull(CallTracker.PENDING_MS) { started.await() }
+        if (callId == null) {
+            cancel(token)
+            return PlaceCallResult.NotStarted
+        }
+        return PlaceCallResult.Started(callId)
     }
 
-    @RequiresApi(Build.VERSION_CODES.O)
+    private fun cancel(token: Long) {
+        synchronized(lock) { tracker.cancelOutgoing(token) }
+        requests.remove(token)
+    }
+
+    fun callLogForApi(sinceMs: Long?, limit: Int): List<CallLogItem> =
+        callLog.forApi(sinceMs, limit).map { CallLogModel.item(it) }
+
+    /**
+     * Kontrakt par. 2: false - dwie karty bez domyslnej do polaczen (dzwonienie z PL-Med zatrzyma sie na pytaniu
+     * o karte na telefonie).
+     */
     @SuppressLint("MissingPermission")
-    private suspend fun requestUssd(code: String): String =
-        suspendCancellableCoroutine { cont ->
-            telephonyManager.sendUssdRequest(
-                code,
-                object : TelephonyManager.UssdResponseCallback() {
-                    override fun onReceiveUssdResponse(
-                        telephonyManager: TelephonyManager,
-                        request: String,
-                        response: CharSequence?
-                    ) {
-                        if (cont.isActive) {
-                            if (response != null) {
-                                cont.resume(response.toString())
-                            } else {
-                                cont.resumeWithException(UssdException(-1))
-                            }
-                        }
-                    }
-
-                    override fun onReceiveUssdResponseFailed(
-                        telephonyManager: TelephonyManager,
-                        request: String,
-                        failureCode: Int
-                    ) {
-                        if (cont.isActive) cont.resumeWithException(UssdException(failureCode))
-                    }
-                },
-                Handler(Looper.getMainLooper())
-            )
+    fun hasDefaultSim(): Boolean {
+        if (SubscriptionManager.getDefaultVoiceSubscriptionId() != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+            return true
         }
-
-    @SuppressLint("MissingPermission")
-    @Suppress("DEPRECATION")
-    fun getCall(): CallDetails {
-        if (!hasReadPhoneStatePermissions()) {
-            throw RuntimeException("Permission not granted")
-        }
-
-        // Get current call state
-        return when (val callState = telephonyManager.callState) {
-            TelephonyManager.CALL_STATE_IDLE -> CallDetails(null, CallState.Idle)
-            TelephonyManager.CALL_STATE_RINGING -> CallDetails(
-                telephonyManager.line1Number,
-                CallState.Ringing,
-            )
-
-            TelephonyManager.CALL_STATE_OFFHOOK -> CallDetails(
-                telephonyManager.line1Number,
-                CallState.Active,
-            )
-
-            else -> throw RuntimeException("Unknown call state $callState")
+        return try {
+            telecomManager.getDefaultOutgoingPhoneAccount("tel") != null ||
+                telecomManager.callCapablePhoneAccounts.size <= 1
+        } catch (e: SecurityException) {
+            false
         }
     }
 
     @SuppressLint("MissingPermission")
-    fun endCall(): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
-            return endCallReflection()
-        }
-
-        if (!hasAnswerPermissions()) {
-            throw RuntimeException("Permission not granted")
-        }
-
+    private fun systemCallState(): PhoneState? = try {
         @Suppress("DEPRECATION")
-        return telecomManager.endCall()
+        when (telephonyManager.callState) {
+            TelephonyManager.CALL_STATE_RINGING -> PhoneState.RINGING
+            TelephonyManager.CALL_STATE_OFFHOOK -> PhoneState.OFFHOOK
+            else -> PhoneState.IDLE
+        }
+    } catch (e: SecurityException) {
+        null
     }
 
-    fun processEvent(event: CallEvent) {
-        val webhookEvent = when (event.type) {
-            CallEvent.Type.Ringing -> WebHookEvent.CallRinging
-            CallEvent.Type.Started -> WebHookEvent.CallStarted
-            CallEvent.Type.Ended -> WebHookEvent.CallEnded
+    private fun granted(permission: String) =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+    private class PrefsIdStore(private val prefs: SharedPreferences) : IdStore {
+        override fun load(): Long = prefs.getLong(KEY, 0L)
+        override fun save(value: Long) {
+            prefs.edit().putLong(KEY, value).apply()
         }
 
-        try {
-            webHooksService.emit(
-                webhookEvent,
-                CallEventPayload(event.phoneNumber)
-            )
-        } catch (th: Throwable) {
-            Log.e("CallsService", "Failed to emit webhook event", th)
-        }
-    }
-
-    private fun endCallReflection(): Boolean {
-        try {
-            // Get the getITelephony() method
-            val telephonyManagerClass = Class.forName(telephonyManager.javaClass.name)
-            val getITelephonyMethod: Method =
-                telephonyManagerClass.getDeclaredMethod("getITelephony")
-            getITelephonyMethod.isAccessible = true
-
-            // Invoke getITelephony() to get the ITelephony interface
-            val telephonyInterface = getITelephonyMethod.invoke(telephonyManager)
-
-            // Get the endCall() method
-            val telephonyInterfaceClass = Class.forName(telephonyInterface.javaClass.name)
-            val endCallMethod: Method = telephonyInterfaceClass.getDeclaredMethod("endCall")
-
-            // Invoke endCall()
-            return endCallMethod.invoke(telephonyInterface) as Boolean
-        } catch (e: Exception) {
-            e.printStackTrace()
-            throw RuntimeException("Failed to end call", e)
+        companion object {
+            private const val KEY = "last_id"
         }
     }
 
-    private fun hasCallPermissions(): Boolean {
-        return ActivityCompat.checkSelfPermission(
-            context,
-            Manifest.permission.CALL_PHONE
-        ) == PackageManager.PERMISSION_GRANTED
+    companion object {
+        private const val CALLLOG_WAIT_MS = 3_000L
+        private const val CALLLOG_STEP_MS = 300L
+        private const val CALLLOG_ROWS = 20
+        private const val USED_LOG_IDS = 50
     }
-
-    private fun hasAnswerPermissions(): Boolean {
-        return ActivityCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ANSWER_PHONE_CALLS
-        ) == PackageManager.PERMISSION_GRANTED
-    }
-
-    private fun hasReadPhoneStatePermissions(): Boolean {
-        return ActivityCompat.checkSelfPermission(
-            context,
-            Manifest.permission.READ_PHONE_STATE
-        ) == PackageManager.PERMISSION_GRANTED
-    }
-
-    private fun String.toUri() = Uri.fromParts("tel", this, null)
 }
-
-/** Android rejected or failed the USSD request; [failureCode] is a TelephonyManager.USSD_* constant. */
-class UssdException(val failureCode: Int) : RuntimeException(
-    when (failureCode) {
-        TelephonyManager.USSD_ERROR_SERVICE_UNAVAIL -> "USSD service unavailable"
-        else -> "USSD request failed"
-    }
-)
-
-private val ussdCodeRegex = Regex("^[*#][0-9*#]*#$")
-
-fun isUssdCode(code: String) = ussdCodeRegex.matches(code)

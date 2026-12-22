@@ -1,40 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">CallGate</string>
-    <string name="app_version_build">App version (build)</string>
-    <string name="autostart">Autostart</string>
-    <string name="call_gate_notifications">Call Gate Notifications</string>
-    <string name="copied_to_clipboard">Copied</string>
-    <string name="credentials">Credentials</string>
-    <string name="dots">…</string>
-    <string name="failed_to_copy_to_clipboard">Failed to copy to clipboard</string>
-    <string name="general">General</string>
-    <string name="information">Information</string>
-    <string name="is_not_a_valid_port_must_be_between_1024_and_65535">%1$s is not a valid port. Must be between 1024 and 65535</string>
-    <string name="label_password">Password:</string>
-    <string name="label_username">Username:</string>
-    <string name="local_address">Local address:</string>
-    <string name="n_a">N/A</string>
-    <string name="offline">Offline</string>
-    <string name="online">Online</string>
-    <string name="password">Password</string>
-    <string name="password_must_be_at_least_8_characters">Password must be at least 8 characters</string>
-    <string name="port">Port</string>
-    <string name="port_credentials_etc">Port, credentials, etc.</string>
-    <string name="public_address">Public address:</string>
-    <string name="require_internet_connection">Require Internet connection</string>
-    <string name="restart_required_to_apply_changes">Restart required to apply changes</string>
-    <string name="retries_signing_etc">Retries, signing, etc.</string>
-    <string name="retry_count">Retry count</string>
-    <string name="sending_webhook">Sending webhook…</string>
-    <string name="server">Server</string>
-    <string name="server_address">Server address:</string>
-    <string name="server_dotdotdot">Server…</string>
-    <string name="server_is_running_on_port_d">Server is running on port %d</string>
-    <string name="settings">Settings</string>
-    <string name="signing_key">Signing Key</string>
-    <string name="the_webhook_request_will_wait_for_an_internet_connection">The webhook request will wait for an internet connection</string>
-    <string name="username">Username</string>
-    <string name="username_must_be_at_least_3_characters">Username must be at least 3 characters</string>
-    <string name="webhooks">Webhooks</string>
-    <string name="webhooks_dotdotdot">Webhooks…</string>
+    <!-- PL-Med Telefon: jeden ekran po polsku (T1) -->
+    <string name="app_name">PL-Med Telefon</string>
+    <string name="notification_channel">Usługa PL-Med Telefon</string>
+    <string name="notification_running">Działa – port %1$d</string>
+
+    <string name="state_running">Działa</string>
+    <string name="state_stopped">Zatrzymana</string>
+    <string name="contact_never">Ostatni kontakt z PL-Med: jeszcze nie było</string>
+    <string name="contact_ago">Ostatni kontakt z PL-Med: %1$s temu</string>
+    <string name="ago_seconds">%1$d s</string>
+    <string name="ago_minutes">%1$d min</string>
+    <string name="ago_hours">%1$d godz.</string>
+    <string name="ago_one_day">1 dzień</string>
+    <string name="ago_days">%1$d dni</string>
+
+    <string name="permissions_missing">Brak uprawnień: %1$s</string>
+    <string name="permission_phone">Telefon</string>
+    <string name="permission_call_log">Rejestr połączeń</string>
+    <string name="permissions_both">%1$s i %2$s</string>
+    <string name="button_permissions">Nadaj uprawnienia</string>
+
+    <string name="label_address">Adres:</string>
+    <string name="label_login">Login:</string>
+    <string name="label_password">Hasło:</string>
+    <string name="no_wifi">brak Wi-Fi</string>
+    <string name="copied">Skopiowano</string>
+
+    <string name="autostart">Uruchamiaj przy starcie telefonu</string>
+    <string name="button_start">Uruchom</string>
+    <string name="button_stop">Zatrzymaj</string>
 </resources>

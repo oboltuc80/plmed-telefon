@@ -3,48 +3,47 @@ package pl.plmed.telefon.modules.notifications
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
-import android.os.Build
+import android.content.Intent
 import androidx.core.app.NotificationCompat
+import pl.plmed.telefon.MainActivity
 import pl.plmed.telefon.R
 
+/** PL-Med T1: jedno powiadomienie uslugi; bez numerow telefonow (kontrakt par. 1). */
 class NotificationsService(
     context: Context
 ) {
     private val notificationManager =
-        context.getSystemService(Context.NOTIFICATION_SERVICE) as
-                NotificationManager
-
-    private val icons = mapOf(
-        NOTIFICATION_ID_LOCAL_SERVICE to R.drawable.ic_notification,
-        NOTIFICATION_ID_WEBHOOK_WORKER to R.drawable.notif_webhook,
-    )
+        context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     init {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val name = context.getString(R.string.app_name)
-            val descriptionText = context.getString(R.string.call_gate_notifications)
-            val importance = NotificationManager.IMPORTANCE_LOW
-            val mChannel = NotificationChannel(NOTIFICATION_CHANNEL_ID, name, importance)
-            mChannel.description = descriptionText
-            // Register the channel with the system; you can't change the importance
-            // or other notification behaviors after this
-            notificationManager.createNotificationChannel(mChannel)
-        }
+        val channel = NotificationChannel(
+            NOTIFICATION_CHANNEL_ID,
+            context.getString(R.string.notification_channel),
+            NotificationManager.IMPORTANCE_LOW,
+        )
+        notificationManager.createNotificationChannel(channel)
     }
 
-    fun makeNotification(context: Context, id: Int, contentText: String): Notification {
+    fun makeServiceNotification(context: Context, port: Int): Notification {
+        val open = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         return NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID)
             .setContentTitle(context.getText(R.string.app_name))
-            .setContentText(contentText)
-            .setSmallIcon(icons[id] ?: R.drawable.ic_notification)
+            .setContentText(context.getString(R.string.notification_running, port))
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentIntent(open)
+            .setOngoing(true)
             .build()
     }
 
     companion object {
-        const val NOTIFICATION_CHANNEL_ID = "call-gate"
-
+        const val NOTIFICATION_CHANNEL_ID = "plmed-telefon"
         const val NOTIFICATION_ID_LOCAL_SERVICE = 1
-        const val NOTIFICATION_ID_WEBHOOK_WORKER = 2
     }
 }

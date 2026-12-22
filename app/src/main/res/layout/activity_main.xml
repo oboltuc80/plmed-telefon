@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- PL-Med Telefon T1: jedyny ekran. Uklad i kolory jak ekran Start PL-Med Bramka SMS: logotyp, stan, czerwone
+     ostrzezenie o uprawnieniach (W16), karta z adresem i logowaniem, na dole wlacznik autostartu i duzy przycisk. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
@@ -7,21 +9,154 @@
     android:orientation="vertical"
     tools:context=".MainActivity">
 
-    <com.google.android.material.appbar.MaterialToolbar
-        android:id="@+id/topAppBar"
+    <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
-        android:background="?attr/colorPrimary"
-        app:menu="@menu/nav_menu"
-        app:title="@string/app_name"
-        app:titleCentered="true" />
+        android:layout_height="0dp"
+        android:layout_weight="1">
 
-    <androidx.fragment.app.FragmentContainerView
-        android:id="@+id/nav_host_fragment"
-        android:name="androidx.navigation.fragment.NavHostFragment"
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp">
+
+            <ImageView
+                android:id="@+id/imageLogo"
+                android:layout_width="176dp"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="32dp"
+                android:adjustViewBounds="true"
+                android:contentDescription="@string/app_name"
+                android:src="@drawable/plmed_logo" />
+
+            <TextView
+                android:id="@+id/textState"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                tools:text="@string/state_running"
+                tools:textColor="@color/plmed_ok" />
+
+            <TextView
+                android:id="@+id/textContact"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:textColor="@color/plmed_caption"
+                android:textSize="14sp"
+                tools:text="Ostatni kontakt z PL-Med: 8 s temu" />
+
+            <!-- ostrzezenie o uprawnieniach (W16): czerwony tekst i przycisk -->
+            <LinearLayout
+                android:id="@+id/layoutPermissions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <TextView
+                    android:id="@+id/textPermissions"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="16dp"
+                    android:layout_marginEnd="16dp"
+                    android:gravity="center"
+                    android:lineSpacingExtra="4dp"
+                    android:textColor="@color/red_800"
+                    android:textSize="15sp"
+                    tools:text="Brak uprawnień: Telefon i Rejestr połączeń" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/buttonPermissions"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:backgroundTint="@color/red_800"
+                    android:minHeight="48dp"
+                    android:text="@string/button_permissions"
+                    android:textAllCaps="false"
+                    android:textColor="@color/white"
+                    android:textSize="15sp"
+                    app:cornerRadius="12dp" />
+            </LinearLayout>
+
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:layout_marginBottom="8dp"
+                app:cardCornerRadius="16dp"
+                app:contentPadding="12dp">
+
+                <GridLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:columnCount="2">
+
+                    <TextView
+                        style="@style/HomeCardLabel"
+                        android:text="@string/label_address" />
+
+                    <TextView
+                        android:id="@+id/textAddress"
+                        style="@style/HomeCardValue"
+                        android:textColor="@color/plmed_link"
+                        tools:text="192.168.1.20:8084" />
+
+                    <TextView
+                        style="@style/HomeCardLabel"
+                        android:text="@string/label_login" />
+
+                    <TextView
+                        android:id="@+id/textLogin"
+                        style="@style/HomeCardValue"
+                        tools:text="plmed" />
+
+                    <TextView
+                        style="@style/HomeCardLabel"
+                        android:text="@string/label_password" />
+
+                    <TextView
+                        android:id="@+id/textPassword"
+                        style="@style/HomeCardValue"
+                        android:fontFamily="monospace"
+                        android:textColor="@color/plmed_link"
+                        tools:text="Ab3dEf7hJk9m" />
+                </GridLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+        </LinearLayout>
+
+    </ScrollView>
+
+    <androidx.appcompat.widget.SwitchCompat
+        android:id="@+id/switchAutostart"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        app:defaultNavHost="true"
-        app:navGraph="@navigation/nav_graph" />
+        android:layout_height="wrap_content"
+        android:layout_margin="8dp"
+        android:minHeight="48dp"
+        android:text="@string/autostart" />
 
+    <!-- jak w Bramce SMS: przycisk 2x wyzszy (ergonomia) -->
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/buttonStart"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:layout_marginEnd="8dp"
+        android:layout_marginBottom="16dp"
+        android:minHeight="64dp"
+        android:textAllCaps="false"
+        android:textSize="18sp"
+        app:cornerRadius="12dp"
+        tools:backgroundTint="@color/grey_700"
+        tools:text="@string/button_stop" />
 </LinearLayout>
