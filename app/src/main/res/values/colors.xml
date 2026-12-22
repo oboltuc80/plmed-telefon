@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Primary and Dominant Colors -->
-    <color name="colorPrimary">#1E90FF</color>
-    <color name="colorPrimaryDark">#1E90FF</color>
-    <color name="colorAccent">#32CD32</color>
-
-    <!-- Accent Colors -->
-    <color name="actionOrange">#FF8C00</color>
-    <color name="techPurple">#6A5ACD</color>
-
-    <!-- Supporting Colors -->
-    <color name="white">#FFFFFF</color>
+    <!-- PL-Med: kolory z logotypu i z ekranu Start PL-Med Bramka SMS (W8, W9, W16) -->
+    <color name="white">#FFFFFFFF</color>
+    <color name="grey_700">#FF616161</color>
+    <color name="red_800">#FFD32F2F</color>
+    <color name="plmed_blue">#FF0A6A9B</color>
+    <color name="plmed_blue_dark">#FF084F75</color>
+    <color name="plmed_blue_light">#FF7CC4E8</color>
+    <color name="plmed_green">#FF5AB060</color>
+    <color name="plmed_link">#FF0A6A9B</color>
+    <color name="plmed_ok">#FF3B8343</color>
+    <color name="plmed_caption">#FF616161</color>
 </resources>

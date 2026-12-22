@@ -4,15 +4,18 @@ plugins {
 }
 
 android {
-    namespace = "app.callgate.android"
+    namespace = "pl.plmed.telefon"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "app.callgate.android"
-        minSdk = 21
+        applicationId = "pl.plmed.telefon"
+        minSdk = 26
+        // PL-Med: targetSdk zostaje 34 - przy 35 usluga typu dataSync ma limit 6 h na dobe i nie moze
+        // startowac po wlaczeniu telefonu (KONTEKST_PLMed_Telefon.md par. 2)
         targetSdk = 34
+        // PL-Med: numer i nazwe wersji ustawia workflow plmed-build.yml (numer = minuty od 2022-06-15 00:00 UTC)
         versionCode = 1
-        versionName = "1.0.0"
+        versionName = "0.0.0-dev"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

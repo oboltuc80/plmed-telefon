@@ -13,5 +13,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CallGate"
+rootProject.name = "PL-Med-Telefon"
 include(":app")
