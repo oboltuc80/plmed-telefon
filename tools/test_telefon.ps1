@@ -129,11 +129,15 @@ function Show-Status {
 function Write-EventLine($e) {
     $t = [DateTimeOffset]::Parse($e.time, [Globalization.CultureInfo]::InvariantCulture)
     $delay = ([DateTimeOffset]::Now - $t).TotalSeconds
+    # godzina zdarzenia z zegara telefonu (ringing, dialing) i poczatek rozmowy (answered, ended) - do porownania
+    $clock = { param($iso) if ($iso) { [DateTimeOffset]::Parse($iso, [Globalization.CultureInfo]::InvariantCulture).LocalDateTime.ToString('HH:mm:ss.fff') } else { '-' } }
     $extra = ''
+    if ($e.type -eq 'ringing' -or $e.type -eq 'dialing') { $extra = "godzina=$(& $clock $e.time)" }
+    if ($e.type -eq 'answered') { $extra = "początek=$(& $clock $e.startTime)" }
     if ($e.type -eq 'ended') {
         $conn = if ($null -eq $e.connected) { '?' } else { $e.connected.ToString().ToLower() }
         $logId = if ($null -eq $e.logId) { '-' } else { $e.logId }
-        $extra = "connected=$conn  czas=$($e.durationSec) s  źródło=$($e.source)  logId=$logId"
+        $extra = "connected=$conn  czas=$($e.durationSec) s  źródło=$($e.source)  logId=$logId  początek=$(& $clock $e.startTime)"
     }
     if ($e.requestId) { $extra += "  requestId=$($e.requestId)" }
     $color = switch ($e.type) { 'ringing' { 'Yellow' } 'answered' { 'Green' } 'dialing' { 'Cyan' } default { 'White' } }
