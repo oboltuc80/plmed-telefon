@@ -100,6 +100,7 @@ function Format-Number($Item) {
 
 function Show-Status {
     $r = Invoke-Api GET '/api/v1/status'
+    $received = [DateTimeOffset]::Now
     if ($r.Status -ne 200) { Write-ApiError $r; return }
     $s = $r.Json
     Write-Host ''
@@ -113,6 +114,15 @@ function Show-Status {
     Write-Host ("  defaultSim    {0}" -f $s.defaultSim)
     Write-Host ("  callState     {0}" -f $s.callState)
     Write-Host ("  lastEventId   {0}" -f $s.lastEventId)
+    if ($s.time) {
+        # zegar komputera w połowie czasu odpowiedzi minus zegar telefonu
+        $t = [DateTimeOffset]::Parse($s.time, [Globalization.CultureInfo]::InvariantCulture)
+        $diff = ($received.AddMilliseconds(-$r.Ms / 2) - $t).TotalSeconds
+        Write-Host ("  czas telefonu {0}" -f $t.ToString('yyyy-MM-dd HH:mm:ss.fff zzz'))
+        Write-Host ("  różnica       {0:N2} s (zegar komputera minus zegar telefonu)" -f $diff)
+    } else {
+        Write-Host '  czas telefonu brak (starsza wersja aplikacji)'
+    }
     Write-Host ("  (odpowiedź w {0} ms)" -f $r.Ms) -ForegroundColor DarkGray
 }
 
@@ -122,7 +132,8 @@ function Write-EventLine($e) {
     $extra = ''
     if ($e.type -eq 'ended') {
         $conn = if ($null -eq $e.connected) { '?' } else { $e.connected.ToString().ToLower() }
-        $extra = "connected=$conn  czas=$($e.durationSec) s  źródło=$($e.source)"
+        $logId = if ($null -eq $e.logId) { '-' } else { $e.logId }
+        $extra = "connected=$conn  czas=$($e.durationSec) s  źródło=$($e.source)  logId=$logId"
     }
     if ($e.requestId) { $extra += "  requestId=$($e.requestId)" }
     $color = switch ($e.type) { 'ringing' { 'Yellow' } 'answered' { 'Green' } 'dialing' { 'Cyan' } default { 'White' } }
