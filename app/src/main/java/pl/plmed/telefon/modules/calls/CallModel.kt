@@ -34,7 +34,7 @@ data class CallInfo(
     val numberHidden: Boolean,
 )
 
-/** Zdarzenie wystawiane przez GET /events. Pola dodatkowe tylko dla swoich typow (dialing / ended). */
+/** Zdarzenie wystawiane przez GET /events. Pola dodatkowe tylko dla swoich typow (dialing / answered / ended). */
 data class CallEvent(
     val id: Long,
     val call: CallInfo,
@@ -46,4 +46,6 @@ data class CallEvent(
     val source: EndSource? = null,
     /** Wpis rejestru polaczen, z ktorego powstalo `ended` (source=calllog); null przy source=state. */
     val logId: Long? = null,
+    /** Poczatek rozmowy (`answered` i `ended`): czas jej `ringing` / `dialing` z automatu, nie z rejestru. */
+    val startTime: Long? = null,
 )

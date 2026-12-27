@@ -62,9 +62,7 @@ class CallsService(
         val finishes = ArrayList<Job>()
         for (a in actions) {
             when (a) {
-                is TrackerAction.Emit -> events.add { id ->
-                    CallEvent(id = id, call = a.call, type = a.type, time = a.time, requestId = a.requestId)
-                }
+                is TrackerAction.Emit -> events.add { id -> a.toEvent(id) }
 
                 is TrackerAction.RequestStarted -> requests.remove(a.token)?.complete(a.callId)
                 is TrackerAction.Finish -> finishes += scope.launch { finish(a) }

@@ -20,12 +20,14 @@ import pl.plmed.telefon.modules.calls.CallInfo
 import pl.plmed.telefon.modules.calls.CallLogItem
 import pl.plmed.telefon.modules.calls.CallLogModel
 import pl.plmed.telefon.modules.calls.CallLogRow
+import pl.plmed.telefon.modules.calls.CallTracker
 import pl.plmed.telefon.modules.calls.Direction
 import pl.plmed.telefon.modules.calls.EndSource
 import pl.plmed.telefon.modules.calls.EventStore
 import pl.plmed.telefon.modules.calls.EventType
 import pl.plmed.telefon.modules.calls.IdGenerator
 import pl.plmed.telefon.modules.calls.MemIdStore
+import pl.plmed.telefon.modules.calls.PhoneState
 import pl.plmed.telefon.modules.calls.TrackerAction
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -307,7 +309,7 @@ class TelefonApiTest {
         assertEquals(list.map { it["id"].asLong }.sorted(), list.map { it["id"].asLong })
     }
 
-    /** Kontrakt 0.3: `logId` z `ended` (calllog) i z `/calls/log` to ta sama wartosc; czas 0 bez rozmowy. */
+    /** Kontrakt 0.4: `logId` z `ended` (calllog) i z `/calls/log` to ta sama wartosc; czas 0 bez rozmowy. */
     @Test
     fun endedLogIdSameAsInCallLog() {
         val t = 1_800_000_000_000L
@@ -345,6 +347,42 @@ class TelefonApiTest {
         assertEquals("state", list[3]["source"].asString)
         assertTrue(list[3].has("logId"))
         assertTrue(list[3]["logId"].isJsonNull)
+    }
+
+    /** Kontrakt 0.4: `startTime` w `answered` i `ended` to tekst `time` z `ringing` / `dialing` tej rozmowy. */
+    @Test
+    fun startTimeSameAsTimeOfFirstEvent() {
+        val tracker = CallTracker(IdGenerator(MemIdStore()), PhoneState.IDLE)
+        val t = 1_800_000_000_000L
+        val cursor = backend.events.cursorNow()
+        fun rx(state: PhoneState, at: Long, row: CallLogRow? = null) {
+            for (a in tracker.onBroadcast(state, "600100200", true, true, t + at)) {
+                when (a) {
+                    is TrackerAction.Emit -> backend.events.add { id -> a.toEvent(id) }
+                    is TrackerAction.Finish -> backend.events.add { id -> CallLogModel.ended(id, a, row) }
+                    is TrackerAction.RequestStarted -> Unit
+                }
+            }
+        }
+        rx(PhoneState.RINGING, 123)
+        rx(PhoneState.OFFHOOK, 3_456)
+        // czas wpisu w rejestrze jest inny niz poczatek z automatu - liczy sie automat
+        val inRow = CallLogRow(5, CallLogModel.INCOMING_TYPE, "600100200", CallLogModel.PRESENTATION_ALLOWED, t + 1_500, 20)
+        rx(PhoneState.IDLE, 23_000, inRow)
+        rx(PhoneState.OFFHOOK, 60_789)
+        rx(PhoneState.IDLE, 90_000)
+
+        val list = get("/api/v1/events?after=$cursor").json["events"].asJsonArray.map { it.asJsonObject }
+        assertEquals(listOf("ringing", "answered", "ended", "dialing", "ended"), list.map { it["type"].asString })
+        val (ringing, answered, endedIn, dialing, endedOut) = list
+        assertFalse(ringing.has("startTime"))
+        assertFalse(dialing.has("startTime"))
+        assertTrue(answered["startTime"].asString, ISO.matches(answered["startTime"].asString))
+        assertEquals(ringing["time"].asString, answered["startTime"].asString)
+        assertEquals("calllog", endedIn["source"].asString)
+        assertEquals(ringing["time"].asString, endedIn["startTime"].asString)
+        assertEquals("state", endedOut["source"].asString)
+        assertEquals(dialing["time"].asString, endedOut["startTime"].asString)
     }
 
     @Test

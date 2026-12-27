@@ -61,7 +61,7 @@ object CallLogModel {
     }
 
     /**
-     * Czas rozmowy (kontrakt 0.3): tylko gdy rozmowa byla, inaczej 0 - niektore telefony (Xiaomi) wpisuja przy
+     * Czas rozmowy (kontrakt 0.4): tylko gdy rozmowa byla, inaczej 0 - niektore telefony (Xiaomi) wpisuja przy
      * nieodebranym czas dzwonienia.
      */
     fun durationSec(row: CallLogRow): Long = if (connected(row)) row.durationSec else 0L
@@ -72,12 +72,13 @@ object CallLogModel {
             CallEvent(
                 id = id, call = finish.call, type = EventType.ENDED, time = finish.endedAt,
                 connected = connected(row), durationSec = durationSec(row), source = EndSource.CALLLOG,
-                logId = row.logId,
+                logId = row.logId, startTime = finish.startedAt,
             )
         } else {
             CallEvent(
                 id = id, call = finish.call, type = EventType.ENDED, time = finish.endedAt,
                 connected = finish.stateConnected, durationSec = finish.stateDurationSec, source = EndSource.STATE,
+                startTime = finish.startedAt,
             )
         }
 

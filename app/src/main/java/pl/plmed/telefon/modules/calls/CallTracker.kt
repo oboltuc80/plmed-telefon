@@ -10,7 +10,13 @@ sealed interface TrackerAction {
         val call: CallInfo,
         val time: Long,
         val requestId: String? = null,
-    ) : TrackerAction
+        /** Poczatek rozmowy - tylko przy `answered`. */
+        val startedAt: Long? = null,
+    ) : TrackerAction {
+        fun toEvent(id: Long) = CallEvent(
+            id = id, call = call, type = type, time = time, requestId = requestId, startTime = startedAt,
+        )
+    }
 
     /**
      * Koniec rozmowy (IDLE). `ended` powstaje dopiero po odczycie rejestru polaczen; pola `state*` to wynik
@@ -142,7 +148,7 @@ class CallTracker(
                         r.waiting -> r.offhookAt = time
                         else -> {
                             r.answeredAt = time
-                            actions += TrackerAction.Emit(EventType.ANSWERED, r.info, time)
+                            actions += TrackerAction.Emit(EventType.ANSWERED, r.info, time, startedAt = r.startedAt)
                         }
                     }
                     ringing = null
