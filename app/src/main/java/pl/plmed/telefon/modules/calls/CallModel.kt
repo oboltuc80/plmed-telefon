@@ -44,4 +44,6 @@ data class CallEvent(
     val connected: Boolean? = null,
     val durationSec: Long? = null,
     val source: EndSource? = null,
+    /** Wpis rejestru polaczen, z ktorego powstalo `ended` (source=calllog); null przy source=state. */
+    val logId: Long? = null,
 )

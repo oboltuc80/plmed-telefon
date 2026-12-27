@@ -74,4 +74,78 @@ class CallLogModelTest {
         assertTrue(CallLogModel.connected(row(1, OUTGOING_TYPE, "1", t0, 1)))
         assertFalse(CallLogModel.connected(row(1, OUTGOING_TYPE, "1", t0, 0)))
     }
+
+    private fun finish(direction: Direction, stateConnected: Boolean?, stateDurationSec: Long) = TrackerAction.Finish(
+        CallInfo(1, direction, "600100200", false), t0, t0 + 30_000, stateConnected, stateDurationSec,
+    )
+
+    /** Czas z wiersza [type] / [dur] w obu miejscach: `/calls/log` i `ended`. */
+    private fun assertDuration(type: Int, dur: Long, connected: Boolean, expected: Long) {
+        val r = row(9, type, "600100200", t0, dur)
+        assertEquals("/calls/log, typ $type", expected, CallLogModel.item(r).durationSec)
+        val e = CallLogModel.ended(2, finish(CallLogModel.direction(type), null, 99), r)
+        assertEquals("ended, typ $type", expected, e.durationSec)
+        assertEquals("ended, typ $type", connected, e.connected)
+    }
+
+    @Test
+    fun noDurationWithoutConversation() {
+        val types = listOf(
+            MISSED_TYPE, REJECTED_TYPE, CallLogModel.BLOCKED_TYPE, CallLogModel.VOICEMAIL_TYPE,
+            CallLogModel.ANSWERED_EXTERNALLY_TYPE, 1000,
+        )
+        for (type in types) assertDuration(type, 11, connected = false, expected = 0)
+        assertDuration(INCOMING_TYPE, 20, connected = true, expected = 20)
+        assertDuration(OUTGOING_TYPE, 5, connected = true, expected = 5)
+        assertDuration(OUTGOING_TYPE, 0, connected = false, expected = 0)
+    }
+
+    @Test
+    fun endedFromCallLogHasLogId() {
+        val e = CallLogModel.ended(2, finish(Direction.IN, false, 0), row(77, INCOMING_TYPE, "600100200", t0, 20))
+        assertEquals(77L, e.logId)
+        assertEquals(EndSource.CALLLOG, e.source)
+        assertEquals(EventType.ENDED, e.type)
+        assertEquals(t0 + 30_000, e.time)
+    }
+
+    @Test
+    fun endedFromStateKeepsStateValuesWithoutLogId() {
+        val unknown = CallLogModel.ended(2, finish(Direction.OUT, null, 12), null)
+        assertNull(unknown.logId)
+        assertNull(unknown.connected)
+        assertEquals(12L, unknown.durationSec)
+        assertEquals(EndSource.STATE, unknown.source)
+        val answered = CallLogModel.ended(3, finish(Direction.IN, true, 20), null)
+        assertNull(answered.logId)
+        assertEquals(true, answered.connected)
+        assertEquals(20L, answered.durationSec)
+        assertEquals(t0 + 30_000, answered.time)
+    }
+
+    @Test
+    fun twoCallsEndedByOneIdleGetDifferentLogIds() {
+        val tracker = CallTracker(IdGenerator(MemIdStore()), PhoneState.IDLE)
+        tracker.onBroadcast(PhoneState.RINGING, "600100200", true, true, t0)
+        tracker.onBroadcast(PhoneState.OFFHOOK, "600100200", true, true, t0 + 2_000)
+        tracker.onBroadcast(PhoneState.RINGING, "600100200", true, true, t0 + 6_000) // druga w trakcie rozmowy
+        tracker.onBroadcast(PhoneState.OFFHOOK, "600100200", true, true, t0 + 8_000)
+        val finishes = tracker.onBroadcast(PhoneState.IDLE, "600100200", true, true, t0 + 20_000)
+            .filterIsInstance<TrackerAction.Finish>()
+        assertEquals(2, finishes.size)
+
+        // ten sam numer, a wpis 31 jest najblizszy czasem obu rozmowom - rozdziela je dopiero `used`
+        val rows = listOf(
+            row(31, INCOMING_TYPE, "600100200", t0 + 5_000, 18),
+            row(32, MISSED_TYPE, "600100200", t0 + 9_000, 11),
+        )
+        val used = HashSet<Long>()
+        val ended = finishes.map { f ->
+            val match = CallLogModel.match(rows, f.call, f.startedAt, used)!!
+            used += match.logId
+            CallLogModel.ended(1, f, match)
+        }
+        assertEquals(listOf(31L, 32L), ended.map { it.logId })
+        assertEquals(listOf(18L, 0L), ended.map { it.durationSec })
+    }
 }

@@ -59,7 +59,7 @@ interface TelefonBackend {
     /** Udane logowanie - "Ostatni kontakt z PL-Med" na ekranie. */
     fun onAuthorized()
 
-    /** GET /status bez `lastEventId` (dopisuje API). */
+    /** GET /status bez `time` i `lastEventId` (dopisuje API). */
     fun status(): Map<String, Any?>
 
     val events: EventStore
@@ -72,7 +72,7 @@ interface TelefonBackend {
 }
 
 /**
- * PL-Med T1: API PL-Med Telefon - kontrakt `KONTRAKT_PLMed_Telefon_API.md` 0.1 (par. 1-5). Bez zaleznosci od
+ * PL-Med T1: API PL-Med Telefon - kontrakt `KONTRAKT_PLMed_Telefon_API.md` 0.3 (par. 1-5). Bez zaleznosci od
  * Androida: ten sam modul uruchamia WebService (Netty na telefonie) i testy jednostkowe (Netty na JVM).
  * Numery nie trafiaja do logow: brak CallLogging, bledy bez tresci zapytania.
  */
@@ -135,6 +135,7 @@ internal class TelefonApi(private val backend: TelefonBackend, zone: ZoneId) {
 
     suspend fun status(ctx: RoutingContext) {
         val body = LinkedHashMap(backend.status())
+        body["time"] = iso(System.currentTimeMillis()) // zegar telefonu w chwili odpowiedzi (kontrakt 0.3)
         body["lastEventId"] = backend.events.cursorNow()
         ctx.call.respond(HttpStatusCode.OK, body)
     }
@@ -285,6 +286,7 @@ internal class TelefonApi(private val backend: TelefonBackend, zone: ZoneId) {
             m["connected"] = e.connected
             m["durationSec"] = e.durationSec
             m["source"] = e.source?.json
+            m["logId"] = e.logId // zawsze w `ended`: null przy source=state
         }
         return m
     }

@@ -60,6 +60,27 @@ object CallLogModel {
         else -> false
     }
 
+    /**
+     * Czas rozmowy (kontrakt 0.3): tylko gdy rozmowa byla, inaczej 0 - niektore telefony (Xiaomi) wpisuja przy
+     * nieodebranym czas dzwonienia.
+     */
+    fun durationSec(row: CallLogRow): Long = if (connected(row)) row.durationSec else 0L
+
+    /** `ended`: z wiersza rejestru (source=calllog, z `logId`), bez wiersza - z automatu (source=state). */
+    fun ended(id: Long, finish: TrackerAction.Finish, row: CallLogRow?): CallEvent =
+        if (row != null) {
+            CallEvent(
+                id = id, call = finish.call, type = EventType.ENDED, time = finish.endedAt,
+                connected = connected(row), durationSec = durationSec(row), source = EndSource.CALLLOG,
+                logId = row.logId,
+            )
+        } else {
+            CallEvent(
+                id = id, call = finish.call, type = EventType.ENDED, time = finish.endedAt,
+                connected = finish.stateConnected, durationSec = finish.stateDurationSec, source = EndSource.STATE,
+            )
+        }
+
     fun item(row: CallLogRow): CallLogItem {
         val hidden = hidden(row)
         return CallLogItem(
@@ -69,7 +90,7 @@ object CallLogModel {
             number = if (hidden) null else row.number,
             numberHidden = hidden,
             time = row.date,
-            durationSec = row.durationSec,
+            durationSec = durationSec(row),
         )
     }
 

@@ -18,17 +18,21 @@ import org.junit.Test
 import pl.plmed.telefon.modules.calls.CallEvent
 import pl.plmed.telefon.modules.calls.CallInfo
 import pl.plmed.telefon.modules.calls.CallLogItem
+import pl.plmed.telefon.modules.calls.CallLogModel
+import pl.plmed.telefon.modules.calls.CallLogRow
 import pl.plmed.telefon.modules.calls.Direction
 import pl.plmed.telefon.modules.calls.EndSource
 import pl.plmed.telefon.modules.calls.EventStore
 import pl.plmed.telefon.modules.calls.EventType
 import pl.plmed.telefon.modules.calls.IdGenerator
 import pl.plmed.telefon.modules.calls.MemIdStore
+import pl.plmed.telefon.modules.calls.TrackerAction
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.Socket
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.util.Base64
 import java.util.concurrent.Callable
@@ -301,6 +305,56 @@ class TelefonApiTest {
         assertEquals("calllog", list[3]["source"].asString)
         // rosnaco
         assertEquals(list.map { it["id"].asLong }.sorted(), list.map { it["id"].asLong })
+    }
+
+    /** Kontrakt 0.3: `logId` z `ended` (calllog) i z `/calls/log` to ta sama wartosc; czas 0 bez rozmowy. */
+    @Test
+    fun endedLogIdSameAsInCallLog() {
+        val t = 1_800_000_000_000L
+        val row = CallLogRow(4321, CallLogModel.MISSED_TYPE, "600100200", CallLogModel.PRESENTATION_ALLOWED, t, 11)
+        val finish = TrackerAction.Finish(
+            CallInfo(10, Direction.IN, "600100200", false), t, t + 11_000, false, 0,
+        )
+        backend.log = { listOf(CallLogModel.item(row)) }
+        val cursor = backend.events.cursorNow()
+        backend.events.add { id -> CallLogModel.ended(id, finish, row) }
+
+        val ended = get("/api/v1/events?after=$cursor").json["events"].asJsonArray.single().asJsonObject
+        val logged = get("/api/v1/calls/log").json["calls"].asJsonArray.single().asJsonObject
+        assertEquals("calllog", ended["source"].asString)
+        assertEquals(4321L, ended["logId"].asLong)
+        assertEquals(logged["logId"].asLong, ended["logId"].asLong)
+        assertEquals(0L, ended["durationSec"].asLong)
+        assertEquals(0L, logged["durationSec"].asLong)
+        assertFalse(ended["connected"].asBoolean)
+    }
+
+    @Test
+    fun logIdKeyOnlyInEnded() {
+        val call = CallInfo(10, Direction.IN, "600100200", false)
+        val cursor = backend.events.cursorNow()
+        for (type in listOf(EventType.RINGING, EventType.ANSWERED, EventType.DIALING)) {
+            backend.events.add { id -> CallEvent(id, call, type, System.currentTimeMillis()) }
+        }
+        backend.events.add { id ->
+            CallLogModel.ended(id, TrackerAction.Finish(call, 0, System.currentTimeMillis(), true, 20), null)
+        }
+        val list = get("/api/v1/events?after=$cursor").json["events"].asJsonArray.map { it.asJsonObject }
+        assertEquals(listOf("ringing", "answered", "dialing", "ended"), list.map { it["type"].asString })
+        for (e in list.take(3)) assertFalse(e["type"].asString, e.has("logId"))
+        assertEquals("state", list[3]["source"].asString)
+        assertTrue(list[3].has("logId"))
+        assertTrue(list[3]["logId"].isJsonNull)
+    }
+
+    @Test
+    fun statusTimeIsCurrentPhoneTime() {
+        val before = System.currentTimeMillis()
+        val text = get("/api/v1/status").json["time"].asString
+        val after = System.currentTimeMillis()
+        assertTrue(text, ISO.matches(text))
+        val time = OffsetDateTime.parse(text).toInstant().toEpochMilli()
+        assertTrue("czas $text", time in (before - 2_000)..(after + 2_000))
     }
 
     // --- POST /calls ----------------------------------------------------------------------------------------

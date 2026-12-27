@@ -93,20 +93,7 @@ class CallsService(
             }
         }
         val found = row
-        events.add { id ->
-            if (found != null) {
-                CallEvent(
-                    id = id, call = f.call, type = EventType.ENDED, time = f.endedAt,
-                    connected = CallLogModel.connected(found), durationSec = found.durationSec,
-                    source = EndSource.CALLLOG,
-                )
-            } else {
-                CallEvent(
-                    id = id, call = f.call, type = EventType.ENDED, time = f.endedAt,
-                    connected = f.stateConnected, durationSec = f.stateDurationSec, source = EndSource.STATE,
-                )
-            }
-        }
+        events.add { id -> CallLogModel.ended(id, f, found) }
     }
 
     private fun remember(logId: Long) {
