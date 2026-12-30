@@ -1,5 +1,6 @@
 package pl.plmed.telefon.modules.settings
 
+import android.annotation.SuppressLint
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import java.lang.reflect.Type
@@ -29,6 +30,7 @@ class PreferencesStorage(
         }
     }
 
+    @Suppress("UNCHECKED_CAST")
     override fun <T> get(key: String, typeOfT: Type): T? {
         if (!preferences.contains("${prefix}.${key}")) {
             return null
@@ -36,7 +38,8 @@ class PreferencesStorage(
 
         return try {
             preferences.getString("${prefix}.${key}", null)?.let {
-                serializer.deserialize(it, typeOfT)
+                // tekst wraca taki, jaki zapisano - czytany jako JSON gubilby cudzyslowy i wszystko po '#'
+                if (typeOfT == String::class.java) it as T else serializer.deserialize(it, typeOfT)
             }
         } catch (th: ClassCastException) {
             getFallback<T>(typeOfT, key)
@@ -50,6 +53,10 @@ class PreferencesStorage(
             remove("${prefix}.${key}")
         }
     }
+
+    @SuppressLint("ApplySharedPref")
+    override fun setNow(key: String, value: String): Boolean =
+        preferences.edit().putString("${prefix}.${key}", value).commit()
 
     @Suppress("UNCHECKED_CAST")
     private fun <T> getFallback(typeOfT: Type, key: String) = when (typeOfT) {

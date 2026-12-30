@@ -20,6 +20,8 @@ Ten projekt jest forkiem [call-gate-app/android-app](https://github.com/call-gat
 - Dzwonienie przez `TelecomManager.placeCall` zamiast `startActivity(ACTION_CALL)` (działa z tła).
 - Nowy automat stanów rozmowy (`CallTracker`), zdarzenia z numerem dzwoniącego, odczyt rejestru
   połączeń, API zgodne z kontraktem PL-Med (`/status`, `/events`, `/calls`, `/calls/log`).
+- Parowanie z PL-Med kodem QR (T1c): skaner ZXing (`com.journeyapps:zxing-android-embedded`,
+  `com.google.zxing:core`, Apache 2.0), uprawnienie do aparatu, hasło zmieniane w działającej usłudze.
 - Jeden ekran po polsku, skrypt testowy `tools/test_telefon.ps1`, workflow `plmed-build.yml`.
 
 Zmiany nie są przeznaczone do włączenia z powrotem do upstream: API różni się od API CallGate.

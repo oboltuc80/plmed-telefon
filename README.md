@@ -11,6 +11,9 @@ Serwer HTTP na porcie 8084 (Basic: login `plmed`, hasło z ekranu aplikacji). Ko
 Numery i zdarzenia są trzymane tylko w pamięci — aplikacja nie zapisuje ich na dysk, nie loguje
 i nigdzie nie wysyła. Bez nagrywania rozmów.
 
+Parowanie z PL-Med: przycisk „Połącz z PL-Med” i kod QR z PL-Med (przez host `hub.pl-med.pl` przechodzi tylko
+konfiguracja: hasło, adres i model telefonu) albo ręczne przepisanie adresu, loginu i hasła z ekranu aplikacji.
+
 Skrypt testowy (Windows PowerShell 5.1): `tools\test_telefon.ps1`.
 
 Fork projektu CallGate (capcom6, Apache 2.0) — zob. `NOTICE.md` i `UPSTREAM.md`.

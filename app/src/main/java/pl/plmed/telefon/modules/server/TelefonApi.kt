@@ -24,11 +24,17 @@ import io.netty.channel.Channel
 import io.netty.channel.ChannelFutureListener
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import pl.plmed.telefon.modules.calls.CallEvent
 import pl.plmed.telefon.modules.calls.CallLogItem
 import pl.plmed.telefon.modules.calls.EventStore
 import pl.plmed.telefon.modules.calls.EventType
+import pl.plmed.telefon.modules.calls.EventsPage
 import pl.plmed.telefon.modules.calls.PhoneNumbers
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -54,12 +60,14 @@ class NoCallLogPermissionException : RuntimeException()
 /** Strona Androida dla API - w testach jednostkowych zastepowana atrapa. */
 interface TelefonBackend {
     val username: String
-    fun password(): String
+
+    /** Haslo obowiazujace teraz; zmiana (parowanie) dziala od razu, takze dla trwajacych zapytan `/events`. */
+    val password: StateFlow<String>
 
     /** Udane logowanie - "Ostatni kontakt z PL-Med" na ekranie. */
     fun onAuthorized()
 
-    /** GET /status bez `time` i `lastEventId` (dopisuje API). */
+    /** GET /status bez `api`, `time` i `lastEventId` (dopisuje API). */
     fun status(): Map<String, Any?>
 
     val events: EventStore
@@ -72,7 +80,7 @@ interface TelefonBackend {
 }
 
 /**
- * PL-Med T1: API PL-Med Telefon - kontrakt `KONTRAKT_PLMed_Telefon_API.md` 0.4 (par. 1-5). Bez zaleznosci od
+ * PL-Med T1: API PL-Med Telefon - kontrakt `KONTRAKT_PLMed_Telefon_API.md` 0.6 (par. 1-5). Bez zaleznosci od
  * Androida: ten sam modul uruchamia WebService (Netty na telefonie) i testy jednostkowe (Netty na JVM).
  * Numery nie trafiaja do logow: brak CallLogging, bledy bez tresci zapytania.
  */
@@ -123,19 +131,28 @@ internal class TelefonApi(private val backend: TelefonBackend, zone: ZoneId) {
     fun iso(ms: Long): String = timeFormat.format(Instant.ofEpochMilli(ms))
 
     suspend fun authorized(ctx: RoutingContext): Boolean {
-        val header = ctx.call.request.headers[HttpHeaders.Authorization]
-        if (header != null && checkBasic(header, backend.username, backend.password())) {
+        if (loginOk(ctx)) {
             backend.onAuthorized()
             return true
         }
+        unauthorized(ctx)
+        return false
+    }
+
+    private fun loginOk(ctx: RoutingContext, password: String = backend.password.value): Boolean {
+        val header = ctx.call.request.headers[HttpHeaders.Authorization] ?: return false
+        return checkBasic(header, backend.username, password)
+    }
+
+    private suspend fun unauthorized(ctx: RoutingContext) {
         ctx.call.response.header(HttpHeaders.WWWAuthenticate, "Basic realm=\"PL-Med Telefon\", charset=\"UTF-8\"")
         ctx.call.respond(HttpStatusCode.Unauthorized, apiError("unauthorized", "Brak logowania albo błędny login lub hasło"))
-        return false
     }
 
     suspend fun status(ctx: RoutingContext) {
         val body = LinkedHashMap(backend.status())
-        body["time"] = iso(System.currentTimeMillis()) // zegar telefonu w chwili odpowiedzi (kontrakt 0.4)
+        body["api"] = CONTRACT_VERSION
+        body["time"] = iso(System.currentTimeMillis()) // zegar telefonu w chwili odpowiedzi (kontrakt 0.6)
         body["lastEventId"] = backend.events.cursorNow()
         ctx.call.respond(HttpStatusCode.OK, body)
     }
@@ -159,9 +176,20 @@ internal class TelefonApi(private val backend: TelefonBackend, zone: ZoneId) {
             return
         }
         val channel = (ctx.call.pipelineCall.engineCall as? NettyApplicationCall)?.context?.channel()
-        val page = untilDisconnect(channel) { backend.events.await(after, wait * 1000L) }
+        val page = untilDisconnect(channel) { awaitEvents(ctx, after, wait * 1000L) }
             ?: return // klient sie rozlaczyl - nie ma komu odpowiadac
+        if (!loginOk(ctx)) return unauthorized(ctx) // haslo zmienilo sie w trakcie oczekiwania
         ctx.call.respond(HttpStatusCode.OK, page(page.lastEventId, page.events))
+    }
+
+    /** Czeka na zdarzenie; zmiana hasla konczy oczekiwanie od razu (o odpowiedzi 401 decyduje [events]). */
+    private suspend fun awaitEvents(ctx: RoutingContext, after: Long, waitMs: Long): EventsPage = coroutineScope {
+        val page = async { backend.events.await(after, waitMs) }
+        val revoked = launch { backend.password.first { !loginOk(ctx, it) } }
+        select<EventsPage> {
+            revoked.onJoin { backend.events.pageAfter(after) }
+            page.onAwait { it }
+        }.also { coroutineContext.cancelChildren() }
     }
 
     /**
@@ -307,6 +335,8 @@ internal class TelefonApi(private val backend: TelefonBackend, zone: ZoneId) {
     }
 
     companion object {
+        /** Wersja kontraktu w `/status` - PL-Med rozpoznaje po niej, co aplikacja umie. */
+        const val CONTRACT_VERSION = "0.6"
         const val MAX_WAIT_SEC = 25
         const val MAX_REQUEST_ID = 40
         const val DEFAULT_LOG_LIMIT = 100

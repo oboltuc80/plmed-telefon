@@ -88,6 +88,76 @@
                     app:cornerRadius="12dp" />
             </LinearLayout>
 
+            <!-- T1c: parowanie kodem QR - przycisk, krok w trakcie, wynik, ostatnie udane polaczenie -->
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/buttonPair"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:backgroundTint="@color/plmed_blue"
+                android:minHeight="56dp"
+                android:text="@string/pair_button"
+                android:textAllCaps="false"
+                android:textColor="@color/white"
+                android:textSize="17sp"
+                app:cornerRadius="12dp" />
+
+            <LinearLayout
+                android:id="@+id/layoutPairStep"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="16dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <ProgressBar
+                    style="?android:attr/progressBarStyleSmall"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="12dp" />
+
+                <TextView
+                    android:id="@+id/textPairStep"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textSize="15sp"
+                    tools:text="Czekam na odpowiedź PL-Med… (118 s)" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/textPairResult"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="16dp"
+                android:gravity="center"
+                android:lineSpacingExtra="4dp"
+                android:textSize="15sp"
+                android:textStyle="bold"
+                android:visibility="gone"
+                tools:text="Połączono z PL-Med: Klinika Testowa"
+                tools:textColor="@color/plmed_ok"
+                tools:visibility="visible" />
+
+            <TextView
+                android:id="@+id/textPairLast"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginEnd="16dp"
+                android:gravity="center"
+                android:textColor="@color/plmed_caption"
+                android:textSize="14sp"
+                android:visibility="gone"
+                tools:text="Ostatnie połączenie kodem QR: Klinika Testowa, 28.12.2026 12:22"
+                tools:visibility="visible" />
+
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

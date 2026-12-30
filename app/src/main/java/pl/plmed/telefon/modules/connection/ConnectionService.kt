@@ -10,4 +10,7 @@ class ConnectionService(
     private val localIPProvider = LocalIPProvider(context)
 
     fun getLocalIP(): String? = localIPProvider.getIP()
+
+    /** Tylko adres w sieci Wi-Fi - pod adresem danych komorkowych PL-Med telefonu nie znajdzie. */
+    fun getWifiIP(): String? = localIPProvider.getWifiIP()
 }

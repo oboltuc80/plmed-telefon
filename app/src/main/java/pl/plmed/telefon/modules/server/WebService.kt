@@ -25,7 +25,6 @@ import pl.plmed.telefon.modules.notifications.NotificationsService
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.concurrent.thread
 
 /** PL-Med T1: usluga pierwszoplanowa (dataSync) z serwerem HTTP API na porcie 8084. */
@@ -100,10 +99,9 @@ class WebService : Service() {
         private val startedAt: Long,
     ) : TelefonBackend {
         override val username: String = settings.username
-        private val password = settings.password
         private val iso = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSxxx").withZone(ZoneId.systemDefault())
 
-        override fun password(): String = password
+        override val password: StateFlow<String> = settings.password
 
         override fun onAuthorized() {
             _lastContact.value = System.currentTimeMillis()
@@ -113,7 +111,7 @@ class WebService : Service() {
             "app" to context.packageName,
             "version" to BuildConfig.VERSION_NAME,
             "deviceId" to settings.deviceId,
-            "model" to model(),
+            "model" to phoneModel(),
             "android" to Build.VERSION.RELEASE,
             "startedAt" to iso.format(Instant.ofEpochMilli(startedAt)),
             "permissions" to linkedMapOf(
@@ -132,11 +130,6 @@ class WebService : Service() {
         override fun callLog(sinceMs: Long?, limit: Int): List<CallLogItem> {
             if (!calls.hasCallLogPermission()) throw NoCallLogPermissionException()
             return calls.callLogForApi(sinceMs, limit)
-        }
-
-        private fun model(): String {
-            val maker = Build.MANUFACTURER.replaceFirstChar { it.titlecase(Locale.ROOT) }
-            return if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) Build.MODEL else "$maker ${Build.MODEL}"
         }
     }
 

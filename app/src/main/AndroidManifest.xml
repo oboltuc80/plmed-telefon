@@ -5,6 +5,10 @@
     <uses-feature
         android:name="android.hardware.telephony"
         android:required="true" />
+    <!-- T1c: aparat tylko do kodu QR; bez aparatu paruje sie recznie -->
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
 
     <!-- PL-Med T1: tylko te uprawnienia (zlecenie T1 par. 2.2); bez ANSWER_PHONE_CALLS, READ_PHONE_NUMBERS -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
@@ -17,6 +21,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- PL-Med T1c: kod QR parowania - prosba dopiero po nacisnieciu "Polacz z PL-Med" -->
+    <uses-permission android:name="android.permission.CAMERA" />
 
     <!-- androidx.core dopisuje wlasne uprawnienie podpisu dla ContextCompat.registerReceiver(RECEIVER_NOT_EXPORTED) na
          Androidzie < 13; aplikacja nie rejestruje odbiornikow dynamicznie - usuniete, zeby lista byla tylko powyzsza -->

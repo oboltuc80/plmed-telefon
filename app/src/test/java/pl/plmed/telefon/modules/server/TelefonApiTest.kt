@@ -6,6 +6,7 @@ import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.netty.NettyApplicationEngine
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -48,7 +49,7 @@ import java.util.concurrent.TimeUnit
 class TelefonApiTest {
     private class FakeBackend : TelefonBackend {
         override val username = "plmed"
-        override fun password() = "Ab3dEf7hJk9m"
+        override val password = MutableStateFlow("Ab3dEf7hJk9m")
 
         @Volatile
         var contacts = 0
@@ -165,6 +166,47 @@ class TelefonApiTest {
         assertEquals(401, request("POST", "/api/v1/calls", "{\"number\":\"600100200\"}", auth = null).code)
         assertNull(backend.placed)
         assertEquals(0, backend.contacts)
+    }
+
+    /** Parowanie (kontrakt par. 8): haslo zmienia sie w dzialajacej usludze, cofniecie dziala tak samo. */
+    @Test
+    fun passwordChangeWorksAtOnce() {
+        val old = backend.password.value
+        assertEquals(200, get("/api/v1/status").code)
+        backend.password.value = "NoweHaslo234567"
+        assertEquals(401, get("/api/v1/status").code)
+        assertEquals(200, get("/api/v1/status", auth = basic("plmed", "NoweHaslo234567")).code)
+        backend.password.value = old
+        assertEquals(200, get("/api/v1/status").code)
+        assertEquals(401, get("/api/v1/status", auth = basic("plmed", "NoweHaslo234567")).code)
+    }
+
+    @Test
+    fun passwordChangeEndsWaitingEventsWith401() {
+        val cursor = backend.events.cursorNow()
+        val waiting = pool.submit(Callable { get("/api/v1/events?after=$cursor&wait=20") })
+        assertTrue(waitUntil(3_000) { backend.events.activeWaiters == 1 })
+        val changed = System.currentTimeMillis()
+        backend.password.value = "NoweHaslo234567"
+        val r = waiting.get(5, TimeUnit.SECONDS)
+        val elapsed = System.currentTimeMillis() - changed
+        assertEquals(401, r.code)
+        assertEquals("unauthorized", r.json["code"].asString)
+        assertTrue("czas $elapsed ms", elapsed < 3_000)
+        assertTrue(waitUntil(3_000) { backend.events.activeWaiters == 0 })
+
+        // z nowym haslem oczekiwanie dziala jak dotad
+        val again = pool.submit(Callable {
+            get("/api/v1/events?after=$cursor&wait=20", auth = basic("plmed", "NoweHaslo234567"))
+        })
+        assertTrue(waitUntil(3_000) { backend.events.activeWaiters == 1 })
+        val e = ringing("600100200")
+        assertEquals(listOf(e.id), again.get(5, TimeUnit.SECONDS).json["events"].asJsonArray.map { it.asJsonObject["id"].asLong })
+    }
+
+    @Test
+    fun statusHasContractVersion() {
+        assertEquals("0.6", get("/api/v1/status").json["api"].asString)
     }
 
     @Test

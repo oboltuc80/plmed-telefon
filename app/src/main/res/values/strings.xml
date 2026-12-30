@@ -27,6 +27,30 @@
     <string name="no_wifi">brak Wi-Fi</string>
     <string name="copied">Skopiowano</string>
 
+    <!-- parowanie kodem QR (T1c) -->
+    <string name="pair_button">Połącz z PL-Med</string>
+    <string name="pair_scan_prompt">Skieruj aparat na kod QR w PL-Med</string>
+    <string name="pair_step_fetch">Pobieram ustawienia z PL-Med…</string>
+    <string name="pair_step_apply">Ustawiam hasło i uruchamiam usługę…</string>
+    <string name="pair_step_send">Wysyłam adres telefonu do PL-Med…</string>
+    <string name="pair_step_wait">Czekam na odpowiedź PL-Med… (%1$d s)</string>
+    <string name="pair_ok">Połączono z PL-Med: %1$s</string>
+    <string name="pair_ok_no_clinic">Połączono z PL-Med</string>
+    <string name="pair_last">Ostatnie połączenie kodem QR: %1$s, %2$s</string>
+    <string name="pair_last_no_clinic">Ostatnie połączenie kodem QR: %1$s</string>
+    <string name="pair_err_not_plmed">To nie jest kod z PL-Med.</string>
+    <string name="pair_err_sms_gateway">To kod dla aplikacji PL-Med Bramka SMS.</string>
+    <string name="pair_err_no_camera">Bez dostępu do aparatu nie zeskanujesz kodu – adres, login i hasło możesz przepisać z tego ekranu do PL-Med.</string>
+    <string name="pair_err_code_invalid">Kod jest nieprawidłowy albo wygasł – pokaż nowy kod w PL-Med.</string>
+    <string name="pair_err_rate_limited">Za dużo prób – odczekaj 10 minut.</string>
+    <string name="pair_err_network">Brak połączenia z serwerem PL-Med – sprawdź internet w telefonie.</string>
+    <string name="pair_err_host">Nieoczekiwana odpowiedź serwera PL-Med – spróbuj ponownie.</string>
+    <string name="pair_err_bad_settings">Kod ma niepoprawne ustawienia telefonu – pokaż nowy kod w PL-Med.</string>
+    <string name="pair_err_service">Usługa PL-Med Telefon nie uruchomiła się – naciśnij „Uruchom” i zeskanuj kod jeszcze raz.</string>
+    <string name="pair_err_no_wifi">Telefon nie ma adresu w sieci Wi-Fi – włącz Wi-Fi (ta sama sieć co komputer) i zeskanuj kod jeszcze raz.</string>
+    <string name="pair_err_not_confirmed">PL-Med nie potwierdził połączenia – sprawdź w PL-Med.</string>
+    <string name="pair_err_refused">PL-Med nie połączył się z telefonem – sprawdź w PL-Med.</string>
+
     <string name="autostart">Uruchamiaj przy starcie telefonu</string>
     <string name="button_start">Uruchom</string>
     <string name="button_stop">Zatrzymaj</string>

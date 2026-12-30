@@ -8,6 +8,7 @@ import pl.plmed.telefon.modules.calls.CallsService
 import pl.plmed.telefon.modules.calls.callsModule
 import pl.plmed.telefon.modules.connection.connectionModule
 import pl.plmed.telefon.modules.notifications.notificationsModule
+import pl.plmed.telefon.modules.pairing.pairingModule
 import pl.plmed.telefon.modules.server.serverModule
 import pl.plmed.telefon.modules.settings.settingsModule
 
@@ -24,6 +25,7 @@ class App : Application() {
                 serverModule,
                 callsModule,
                 connectionModule,
+                pairingModule,
             )
         }
 

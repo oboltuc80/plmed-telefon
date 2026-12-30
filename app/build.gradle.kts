@@ -88,5 +88,9 @@ dependencies {
     // Koin for Android
     implementation("io.insert-koin:koin-android:$koinVersion")
 
+    // PL-Med T1c: skaner kodu QR do parowania - te same wersje co w PL-Med Bramka SMS
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0") { isTransitive = false }
+    implementation("com.google.zxing:core:3.3.0")
+
     testImplementation("junit:junit:4.13.2")
 }

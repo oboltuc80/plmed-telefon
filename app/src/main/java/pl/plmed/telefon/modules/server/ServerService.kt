@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Build
 import android.util.Log
 import pl.plmed.telefon.modules.settings.GeneralSettings
+import java.util.Locale
 
 class ServerService(
     val settings: ServerSettings,
@@ -49,4 +50,10 @@ class ServerService(
     companion object {
         private const val TAG = "PlmedTelefon"
     }
+}
+
+/** Model telefonu dla PL-Med: ten sam tekst w `/status` i w danych parowania. */
+internal fun phoneModel(): String {
+    val maker = Build.MANUFACTURER.replaceFirstChar { it.titlecase(Locale.ROOT) }
+    return if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) Build.MODEL else "$maker ${Build.MODEL}"
 }

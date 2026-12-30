@@ -6,6 +6,7 @@ import pl.plmed.telefon.modules.server.ServerSettings
 
 val settingsModule = module {
     factory { get<Context>().getSharedPreferences("plmed_telefon", Context.MODE_PRIVATE) }
-    factory { ServerSettings(PreferencesStorage(get(), "server")) }
+    // jeden egzemplarz: haslo na czas parowania jest tylko w pamieci (ServerSettings.tryPassword)
+    single { ServerSettings(PreferencesStorage(get(), "server")) }
     factory { GeneralSettings(PreferencesStorage(get(), "general")) }
 }

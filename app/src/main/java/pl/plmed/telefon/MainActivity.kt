@@ -20,17 +20,32 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import pl.plmed.telefon.databinding.ActivityMainBinding
 import pl.plmed.telefon.modules.connection.ConnectionService
+import pl.plmed.telefon.modules.pairing.PairingOutcome
+import pl.plmed.telefon.modules.pairing.PairingProblem
+import pl.plmed.telefon.modules.pairing.PairingService
+import pl.plmed.telefon.modules.pairing.PairingState
+import pl.plmed.telefon.modules.pairing.PairingStep
 import pl.plmed.telefon.modules.server.ServerService
 import pl.plmed.telefon.modules.server.WebService
 import pl.plmed.telefon.modules.settings.GeneralSettings
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
  * PL-Med T1: jedyny ekran - logotyp, stan uslugi, ostatni kontakt z PL-Med, adres / login / haslo, ostrzezenie
  * o uprawnieniach (jak W16 w Bramce SMS: sprawdzane przy kazdym powrocie na ekran), autostart, Uruchom / Zatrzymaj.
+ * T1c: "Polacz z PL-Med" - parowanie kodem QR; przebieg prowadzi [PairingService], ekran tylko go pokazuje.
  */
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
@@ -38,6 +53,10 @@ class MainActivity : AppCompatActivity() {
     private val serverSvc: ServerService by inject()
     private val generalSettings: GeneralSettings by inject()
     private val connectionSvc: ConnectionService by inject()
+    private val pairingSvc: PairingService by inject()
+
+    /** Od onStart do onStop: haslo i stan parowania na ekranie. */
+    private var uiScope: CoroutineScope? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val ticker = object : Runnable {
@@ -58,13 +77,20 @@ class MainActivity : AppCompatActivity() {
         if (deniedForGood.isNotEmpty()) openAppInfo()
     }
 
+    private val cameraRequest = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) scanCode() else pairingSvc.reject(PairingProblem.NO_CAMERA)
+    }
+
+    private val scanRequest = registerForActivityResult(ScanContract()) { result ->
+        result.contents?.let { pairingSvc.start(it) } // null - uzytkownik wrocil bez skanowania
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
         binding.textLogin.text = serverSvc.settings.username
-        binding.textPassword.text = serverSvc.settings.password
         binding.textPassword.setOnClickListener { copy(binding.textPassword) }
         binding.textAddress.setOnClickListener { copy(binding.textAddress) }
 
@@ -72,6 +98,7 @@ class MainActivity : AppCompatActivity() {
         binding.switchAutostart.setOnCheckedChangeListener { _, checked -> generalSettings.autostart = checked }
 
         binding.buttonPermissions.setOnClickListener { requestMissingPermissions() }
+        binding.buttonPair.setOnClickListener { pairWithPlmed() }
         binding.buttonStart.setOnClickListener {
             if (WebService.running.value) {
                 serverSvc.stop(this)
@@ -81,6 +108,21 @@ class MainActivity : AppCompatActivity() {
             }
             handler.postDelayed({ refreshState() }, 300)
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        uiScope = MainScope().also { scope ->
+            scope.launch { serverSvc.settings.password.collect { binding.textPassword.text = it } }
+            scope.launch { pairingSvc.state.collect { showPairing(it) } }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        uiScope?.cancel()
+        uiScope = null
+        if (!isChangingConfigurations) pairingSvc.clearOutcome()
     }
 
     override fun onResume() {
@@ -94,6 +136,85 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(ticker)
+    }
+
+    private fun pairWithPlmed() {
+        when {
+            !packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) -> pairingSvc.reject(PairingProblem.NO_CAMERA)
+            missing(listOf(Manifest.permission.CAMERA)).isEmpty() -> scanCode()
+            else -> cameraRequest.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun scanCode() {
+        scanRequest.launch(
+            ScanOptions()
+                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                .setPrompt(getString(R.string.pair_scan_prompt))
+                .setBeepEnabled(false)
+                .setOrientationLocked(false)
+        )
+    }
+
+    private fun showPairing(state: PairingState) {
+        val working = state as? PairingState.Working
+        binding.buttonPair.isEnabled = working == null
+        binding.buttonPair.alpha = if (working == null) 1f else 0.5f
+        binding.layoutPairStep.isVisible = working != null
+        if (working != null) binding.textPairStep.text = stepText(working)
+
+        val outcome = (state as? PairingState.Finished)?.outcome
+        binding.textPairResult.isVisible = outcome != null
+        if (outcome != null) {
+            val paired = outcome is PairingOutcome.Paired
+            binding.textPairResult.text = outcomeText(outcome)
+            binding.textPairResult.setTextColor(ContextCompat.getColor(this, if (paired) R.color.plmed_ok else R.color.red_800))
+        }
+
+        val last = pairingSvc.last
+        binding.textPairLast.isVisible = last != null
+        if (last != null) {
+            val time = SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(last.at))
+            binding.textPairLast.text = if (last.clinic.isEmpty()) {
+                getString(R.string.pair_last_no_clinic, time)
+            } else {
+                getString(R.string.pair_last, last.clinic, time)
+            }
+        }
+
+        if (pairingSvc.takePermissionsDue()) {
+            binding.switchAutostart.isChecked = generalSettings.autostart
+            if (missing(WARNED_PERMISSIONS).isNotEmpty()) requestMissingPermissions()
+        }
+    }
+
+    private fun stepText(working: PairingState.Working): String = when (working.step) {
+        PairingStep.FETCH -> getString(R.string.pair_step_fetch)
+        PairingStep.APPLY -> getString(R.string.pair_step_apply)
+        PairingStep.SEND -> getString(R.string.pair_step_send)
+        PairingStep.WAIT -> getString(R.string.pair_step_wait, working.secondsLeft)
+    }
+
+    private fun outcomeText(outcome: PairingOutcome): String = when (outcome) {
+        is PairingOutcome.Paired ->
+            if (outcome.clinic.isEmpty()) getString(R.string.pair_ok_no_clinic) else getString(R.string.pair_ok, outcome.clinic)
+
+        is PairingOutcome.Failed -> outcome.detail ?: getString(
+            when (outcome.problem) {
+                PairingProblem.NOT_PLMED_CODE -> R.string.pair_err_not_plmed
+                PairingProblem.SMS_GATEWAY_CODE -> R.string.pair_err_sms_gateway
+                PairingProblem.NO_CAMERA -> R.string.pair_err_no_camera
+                PairingProblem.CODE_INVALID -> R.string.pair_err_code_invalid
+                PairingProblem.RATE_LIMITED -> R.string.pair_err_rate_limited
+                PairingProblem.NETWORK -> R.string.pair_err_network
+                PairingProblem.HOST_ERROR -> R.string.pair_err_host
+                PairingProblem.BAD_SETTINGS -> R.string.pair_err_bad_settings
+                PairingProblem.SERVICE_NOT_STARTED -> R.string.pair_err_service
+                PairingProblem.NO_WIFI -> R.string.pair_err_no_wifi
+                PairingProblem.NOT_CONFIRMED -> R.string.pair_err_not_confirmed
+                PairingProblem.REFUSED -> R.string.pair_err_refused
+            }
+        )
     }
 
     private fun refreshState() {

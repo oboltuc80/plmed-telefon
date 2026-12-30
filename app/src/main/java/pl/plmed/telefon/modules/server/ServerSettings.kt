@@ -1,5 +1,7 @@
 package pl.plmed.telefon.modules.server
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import pl.plmed.telefon.modules.settings.KeyValueStorage
 import pl.plmed.telefon.modules.settings.get
 import java.security.SecureRandom
@@ -18,10 +20,29 @@ class ServerSettings(
 
     val username: String get() = USERNAME
 
-    /** Haslo generowane przy pierwszym uzyciu, potem stale (widoczne na ekranie aplikacji). */
-    val password: String
-        get() = storage.get<String?>(PASSWORD)
-            ?: PasswordGenerator.generate().also { storage.set(PASSWORD, it) }
+    private val _password = MutableStateFlow(savedPassword())
+
+    /** Haslo obowiazujace w tej chwili (API i ekran). Zapisane: generowane przy pierwszym uzyciu, potem z parowania. */
+    val password: StateFlow<String> = _password
+
+    /**
+     * Parowanie (kontrakt par. 8): nowe haslo obowiazuje od razu, ale tylko w pamieci - gdy aplikacja zostanie
+     * zamknieta, zanim PL-Med dostanie dane telefonu, wraca zapisane. Potem [keepPassword] albo [revertPassword].
+     */
+    fun tryPassword(password: String) {
+        _password.value = password
+    }
+
+    /** PL-Med dostal dane telefonu: obowiazujace haslo zostaje na stale (zapis przed powrotem z funkcji). */
+    fun keepPassword(): Boolean = storage.setNow(PASSWORD, _password.value)
+
+    /** PL-Med nie dostal danych telefonu: znowu obowiazuje haslo zapisane. */
+    fun revertPassword() {
+        _password.value = savedPassword()
+    }
+
+    private fun savedPassword(): String = storage.get<String?>(PASSWORD)
+        ?: PasswordGenerator.generate().also { storage.set(PASSWORD, it) }
 
     companion object {
         const val PORT = 8084

@@ -7,7 +7,9 @@ import java.net.NetworkInterface
 
 
 class LocalIPProvider(private val context: Context) {
-    fun getIP(): String? {
+    fun getIP(): String? = getWifiIP() ?: getAnyIP()
+
+    fun getWifiIP(): String? {
         try {
             val wifiManager =
                 context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
@@ -36,7 +38,15 @@ class LocalIPProvider(private val context: Context) {
                 ?.let { inetAddress ->
                     return inetAddress.hostAddress
                 }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
 
+        return null
+    }
+
+    private fun getAnyIP(): String? {
+        try {
             // Check any other network interface
             NetworkInterface.getNetworkInterfaces().asSequence()
                 .flatMap { intf -> intf.inetAddresses.asSequence() }
