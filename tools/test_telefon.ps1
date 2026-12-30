@@ -105,6 +105,7 @@ function Show-Status {
     $s = $r.Json
     Write-Host ''
     Write-Host ("  aplikacja     {0} {1}" -f $s.app, $s.version)
+    Write-Host ("  api           {0}" -f $(if ($s.api) { $s.api } else { '(brak pola - aplikacja sprzed 0.6)' }))
     Write-Host ("  telefon       {0}, Android {1}" -f $s.model, $s.android)
     Write-Host ("  deviceId      {0}" -f $s.deviceId)
     Write-Host ("  działa od     {0}" -f (Format-Time $s.startedAt))
